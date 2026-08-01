@@ -1,73 +1,110 @@
-queue = [{"state":[["b","l","y","r"],["pi","b","y","l"],["y","r","pu","pi"],["o","m","m","m"],["g","g","o","y"],["o","r","g","o"],["pi","r","pu","g"],["pu","l","b","b"],["l","pi","m","pu"],[],[]], "parent":None}]
-depth = (11,4)
-colors = []
-solved = []
-visited = {}
-solution = None
-for vial in queue[0]["state"]:
-    for color in vial:
-        if color not in colors:
-            colors.append(color)
-colors.sort()
-for color in colors:
-    solved.append((color,)*depth[1])
-solved = tuple(solved) #solution assuming full vial of each color is the solution
+class State:
+	"""
+	Represents a state in the water sort puzzle.
+	Stores the current vial configuration, the previous state,
+	and the move used to reach this configuration.
+	"""
+	def __init__(self,vials,parent=None,move=None):
+		"""
+		Creates a new puzzle state.
 
-def normalize(state):
-    normalized = [tuple(l) for l in state if l]
-    normalized.sort()
-    return tuple(normalized)
+		Args:
+			vials: A 2d array of strings representing the vials in this state
+			parent: The previous State object
+			move: A tuple containing the source and destination vial
+		"""
+		self.vials = vials
+		self.parent = parent
+		self.move = move
 
-visited[normalize(queue[0]["state"])] = queue[0]
-
-def copy_state(state):
-    return {"state": [list(vial) for vial in state["state"]],"parent": state["parent"]}
-
-def move(state):
-    for vial in range(depth[0]):
-        if len(state["state"][vial]) > 0:
-            for other_vial in range(depth[0]):
-                if other_vial != vial and len(state["state"][other_vial]) != depth[1]:
-                    if len(state["state"][other_vial]) == 0 or state["state"][vial][-1] == state["state"][other_vial][-1]:
-                        n = 0
-                        for i in range(-1,-(depth[1]-len(state["state"][other_vial]))-1,-1):
-                            if -i > len(state["state"][vial]):
-                                break
-                            elif state["state"][vial][i] == state["state"][vial][-1]:
-                                n += 1
-                            else:
-                                break
-                            if n > 0:
-                                next_state = copy_state(state)
-                        for i in range(n):
-                            next_state["state"][other_vial].append(next_state["state"][vial].pop())
-                        if normalize(next_state["state"]) not in visited:
-                            next_state["parent"] = normalize(state["state"])
-                            visited[normalize(next_state["state"])] = next_state
-                            if normalize(next_state["state"]) == solved:
-                                return normalize(next_state["state"])
-                            queue.append(next_state)
-    queue.pop(0)
-    if len(queue) == 0:
-        return "no solution"
-
-while not solution:
-    solution = move(queue[0])
-if solution  == "no solution":
-    print(solution)
+	def normalized(self):
+		"""
+		Return a hashable representation of the state.
+		Removes empty vials and sorts the remaining vials so that
+		equivalent states with different vial ordering are treated
+		as the same state.
+		"""
+		arr = [tuple(vial) for vial in self.vials if vial]
+		arr.sort()
+		return tuple(arr)
+		
 queue = []
-while solution:
-    queue.append(visited[solution]["state"])
-    solution = visited[solution]["parent"]
+visited = set()
+state = State([])
+depth = int(input("Vial depth: "))
+n = int(input("Number of vials: "))
+print("Enter the vials\nSeparate colors with spaces\nBottom ---> Top")
+
+colors = {}
+for i in range(n): #getting input for vial i
+	new_vial = input(f"Vial {i+1}: ").split()
+		
+	if (len(new_vial) > depth):
+		exit("Incorrect vial depth.")
+	state.vials.append(new_vial)
+	
+	for c in new_vial:
+		if (c not in colors):
+			colors[c] = 1
+		else:
+			colors[c]+=1
+			
+solution = []
+for c in colors:
+	for i in range(colors[c]//depth):
+		solution.append([c]*depth) #full vials
+	if (colors[c]%depth > 0):
+		solution.append([c]*(colors[c]%depth)) #partial vials
+solution = State(solution).normalized()
+del colors
+if (len(solution) > n):
+	exit("There are more colors than vials.")
+
+def generate_states(state):
+	"""
+	Generates all valid moves from this state.
+	Adds unvisited states to the BFS queue and
+	returns the solution state if found.
+	"""
+	for i in range(n):
+		vial = state.vials[i]
+		if len(vial) > 0:
+			for j in range(n):
+				other_vial = state.vials[j]
+				if i != j and len(other_vial) < depth and (len(other_vial) == 0 or vial[-1] == other_vial[-1]):
+					new_state = State([list(vial) for vial in state.vials],state,(i,j))
+					
+					while (len(new_state.vials[i]) > 0 and len(new_state.vials[j]) < depth and (len(new_state.vials[j]) == 0 or new_state.vials[i][-1] == new_state.vials[j][-1])):
+						new_state.vials[j].append(new_state.vials[i].pop()) #pour until the source is empty, the destination is full, or the colors no longer match
+					
+					key = new_state.normalized()
+					if key == solution:
+						return new_state
+					elif (key not in visited):
+						visited.add(key)
+						queue.append(new_state)
+	return None
+
+if state.normalized() != solution:
+	queue.append(state)
+	visited.add(state.normalized())
+	state = None
+	
+	while (len(queue) > 0 and state == None):
+		state = generate_states(queue.pop(0))
+
+if state == None:
+	print("no solution")
+	exit()
+
+queue = []
+while state.parent != None:
+	queue.append(state.move)
+	state = state.parent
 queue.reverse()
-for state in range(1,len(queue)):
-    move = [None,None]
-    for vial in range(depth[0]):
-        if len(queue[state][vial]) < len(queue[state-1][vial]):
-            move[0] = vial+1
-        elif len(queue[state][vial]) > len(queue[state-1][vial]):
-            move[1] = vial+1
-        if move[0] and move[1]:
-            print(str(move[0]) + " --> " + str(move[1]))
-            input()
-            break
+
+print("\nPress enter to see the next move...")
+for move in queue:
+	input()
+	print(str(move[0]+1) + " --> " + str(move[1]+1))
+print("\nEnd")
